@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}{{ competition.name }}{% endblock %}
+{% block breadcrumb %}{{ competition.name }}{% endblock %}
+{% block content %}
+<section class="detail-heading">
+  <div><a class="back-link" href="{% url 'dashboard' %}">← All competitions</a><div class="eyebrow"><span class="eyebrow-dot"></span> {{ competition.get_kind_display|upper }} · {{ competition.get_division_display|upper }}</div><h1>{{ competition.name }}</h1><p class="subheading">{{ competition.get_skill_level_display }} <span>·</span> {{ competition.start_date|date:"F j, Y" }} <span>·</span> {{ competition.venue|default:"Waco, Texas" }}</p></div>
+  {% if is_owner %}<a class="button button-outline" href="{% url 'competition_edit' competition.id %}">⚙ &nbsp;Settings</a>{% endif %}
+</section>
+<section class="join-banner"><div class="join-banner-icon">↗</div><div class="join-banner-copy"><strong>{% if is_owner %}Your invite link is ready to share{% else %}You’re watching live{% endif %}</strong><p>{% if is_owner %}Players can sign up and spectators can follow scores with this private link.{% else %}Follow the action and check standings as scores come in.{% endif %}</p></div><div class="join-code-box"><span>JOIN CODE</span><strong>{{ competition.join_code }}</strong></div><button class="button button-light" onclick="navigator.clipboard.writeText('{{ share_url }}');this.innerHTML='Copied ✓'">Copy invite link</button></section>
+<div class="overview-grid">
+  <div class="overview-stat"><span class="stat-icon">♟</span><span class="stat-label">TEAMS IN</span><strong>{{ registrations|length }} <small>/ {{ competition.player_limit }}</small></strong></div>
+  <div class="overview-stat"><span class="stat-icon">▦</span><span class="stat-label">COURTS</span><strong>{{ competition.courts }}</strong></div>
+  <div class="overview-stat"><span class="stat-icon">◷</span><span class="stat-label">DURATION</span><strong>{{ competition.duration_label }}</strong></div>
+  <div class="overview-stat"><span class="stat-icon">✦</span><span class="stat-label">SCHEDULED</span><strong>{{ matches|length }} <small>matches</small></strong></div>
+</div>
+<div class="content-columns">
+  <section class="content-panel schedule-panel">
+    <div class="panel-heading"><div><div class="eyebrow">ON THE COURT</div><h2>Match schedule <span class="count-pill">{{ matches|length }}</span></h2></div>{% if is_owner and not matches %}<form method="post" action="{% url 'schedule_generate' competition.id %}">{% csrf_token %}<button class="button button-primary button-small" type="submit">✦ Build schedule</button></form>{% endif %}</div>
+    {% if matches %}
+      {% regroup matches by week_number as match_weeks %}
+      {% for week in match_weeks %}<div class="week-heading"><span>{% if competition.kind == 'league' %}WEEK{% else %}ROUND{% endif %} {{ week.grouper }}</span><span class="week-line"></span><span>{{ week.list|length }} MATCH{% if week.list|length != 1 %}ES{% endif %}</span></div>
+        {% for match in week.list %}<article class="match-card">
+          <div class="match-time"><strong>{{ match.scheduled_at|date:"g:i A" }}</strong><span>{{ match.scheduled_at|date:"D, M j" }}</span></div>
+          <div class="match-teams"><div class="{% if match.winner == match.team_a %}winner{% endif %}"><span>{{ match.side_a_name }}</span>{% if match.completed %}<b>{{ match.score_a }}</b>{% endif %}</div><div class="{% if match.winner == match.team_b %}winner{% endif %}"><span>{{ match.side_b_name }}</span>{% if match.completed %}<b>{{ match.score_b }}</b>{% endif %}</div></div>
+          <div class="match-court"><span>COURT {{ match.court_number }}</span>{% if match.completed %}<small class="complete-label">FINAL</small>{% else %}<small>UP NEXT</small>{% endif %}</div>
+          {% if is_owner or request.user == match.team_a.user or request.user == match.team_b.user or match.team_a_partner and request.user == match.team_a_partner.user or match.team_b_partner and request.user == match.team_b_partner.user %}
+          <details class="match-actions"><summary aria-label="Match actions">···</summary>
+            <form method="post" action="{% url 'match_score' competition.id match.id %}" class="inline-score">{% csrf_token %}<label>Score</label><input name="score_a" type="number" min="0" placeholder="{{ match.score_a|default:'11' }}" required><span>–</span><input name="score_b" type="number" min="0" placeholder="{{ match.score_b|default:'8' }}" required><button type="submit">Save</button></form>
+            {% if is_owner %}<form method="post" action="{% url 'match_schedule' competition.id match.id %}" class="inline-schedule">{% csrf_token %}<label>Move match</label><input type="datetime-local" name="scheduled_at" value="{{ match.scheduled_at|date:'Y-m-d\\TH:i' }}" required><input type="number" name="court_number" min="1" max="{{ competition.courts }}" value="{{ match.court_number }}" required><button type="submit">Update</button></form>{% endif %}
+          </details>{% endif %}
+        </article>{% endfor %}
+      {% endfor %}
+    {% else %}
+      <div class="empty-panel"><div class="empty-icon">🏓</div><h3>No matches yet</h3><p>{% if is_owner %}Once at least two teams sign up, build a fair schedule for your courts.{% else %}The organizer is getting the schedule ready. Check back soon!{% endif %}</p>
+      {% if is_owner and registrations|length < 2 %}<span class="muted-note">{{ registrations|length }} of 2 teams needed to create a schedule</span>{% endif %}</div>
+    {% endif %}
+  </section>
+  <aside class="right-column">
+    {% if not my_registration and not is_owner and competition.signup_open %}
+    <section class="content-panel signup-panel"><div class="eyebrow">COME PLAY</div><h2>Save your spot.</h2><p>Join the field and we’ll save you a place in the draw.</p>{% if user.is_authenticated %}{% if not competition.is_full and not matches %}<form method="post" action="{% url 'registration_create' competition.id %}" class="stack-form">{% csrf_token %}{% for field in registration_form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}{% endfor %}<button class="button button-primary button-wide">Join competition <span>→</span></button></form>{% elif competition.is_full %}<span class="muted-note">This competition is full.</span>{% else %}<span class="muted-note">Registration closed when the schedule was created.</span>{% endif %}{% else %}<a href="{% url 'login' %}?next={{ request.path }}" class="button button-primary button-wide">Sign in to join <span>→</span></a>{% endif %}</section>
+    {% elif my_registration %}<section class="registered-card"><span>✓ &nbsp;YOU’RE IN</span><h3>{{ my_registration.team_name }}</h3><p>{{ my_registration.roster }}</p></section>{% endif %}
+    <section class="content-panel standings-panel" id="standings"><div class="panel-heading"><div><div class="eyebrow">THE LEADERBOARD</div><h2>Standings</h2></div><span class="live-pill">● LIVE</span></div>
+      <div class="standings-tabs"><a class="{% if selected_standings == 'wins' %}selected{% endif %}" href="?standings=wins#standings">Wins / losses</a><a class="{% if selected_standings == 'points' %}selected{% endif %}" href="?standings=points#standings">Total points</a></div>
+      <div class="leaderboard-label">{{ primary_label }}</div>
+      {% for row in primary_table %}<div class="standing-row"><span class="rank">{% if forloop.counter == 1 %}✦{% else %}{{ forloop.counter|stringformat:"02d" }}{% endif %}</span><div class="standing-team"><strong>{{ row.entry.team_name }}</strong><span>{{ row.detail }}</span></div><span class="win-record">{{ row.metric }}</span></div>{% empty %}<p class="standings-empty">Team standings will show up once players join.</p>{% endfor %}
+      <div class="leaderboard-label points-label">{{ secondary_label }}</div>
+      {% for row in secondary_table %}<div class="standing-row points-row"><span class="rank">{{ forloop.counter|stringformat:"02d" }}</span><div class="standing-team"><strong>{{ row.entry.team_name }}</strong><span>{{ row.detail }}</span></div><span class="points-total">{{ row.metric }}</span></div>{% empty %}<p class="standings-empty">Standings will show up after the first match.</p>{% endfor %}
+      <p class="standings-footnote">Both leaderboards update as scores are entered.</p>
+    </section>
+    <section class="content-panel roster-panel"><div class="panel-heading"><div><div class="eyebrow">THE LINEUP</div><h2>Teams <span class="count-pill">{{ registrations|length }}</span></h2></div></div>
+      {% for entry, edit_form in registration_forms %}<div class="roster-row"><div class="roster-avatar">{{ entry.team_name|slice:":1"|upper }}</div><div><strong>{{ entry.team_name }}</strong><span>{{ entry.roster }}</span></div>{% if entry.user == competition.owner %}<span class="host-tag">HOST</span>{% endif %}{% if is_owner %}<details class="roster-edit"><summary>Edit</summary><form method="post" action="{% url 'registration_update' competition.id entry.id %}" class="stack-form">{% csrf_token %}{% for field in edit_form %}<label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% endfor %}<button class="button button-primary button-small" type="submit">Save roster</button></form></details>{% endif %}</div>{% empty %}<p class="standings-empty">No teams have joined yet.</p>{% endfor %}
+    </section>
+  </aside>
+</div>
+{% endblock %}

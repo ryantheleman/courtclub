@@ -1,0 +1,47 @@
+{% load static %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f4">
+  <title>{% block title %}Court Club{% endblock %} · Court Club</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'tournaments/app.css' %}">
+  <link rel="stylesheet" href="{% static 'tournaments/overrides.css' %}">
+</head>
+<body>
+  {% if user.is_authenticated %}
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">C</span><span>court<span class="brand-light">club</span></span></a>
+      <div class="side-label">WORKSPACE</div>
+      <a class="side-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}"><span class="side-icon">⌂</span>Overview</a>
+      <a class="side-link" href="{% url 'competition_create' %}"><span class="side-icon">＋</span>Create a league</a>
+      <div class="sidebar-note"><span class="note-icon">✳</span><strong>Good games start here.</strong><p>Bring your community together, one rally at a time.</p></div>
+      <div class="profile">
+        <div class="avatar">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
+        <div class="profile-copy"><strong>{{ user.first_name|default:user.username }}</strong><span>Player account</span></div>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-button" title="Sign out" aria-label="Sign out">↗</button></form>
+      </div>
+    </aside>
+    <main class="main-content">
+      <header class="topbar"><span class="breadcrumb">Workspace <span>/</span> {% block breadcrumb %}Overview{% endblock %}</span><span class="topbar-location">⌖ &nbsp;Waco, Texas</span></header>
+  {% elif request.resolver_match.url_name == "competition_detail" %}
+  <div class="spectator-shell">
+    <header class="spectator-topbar"><a class="brand" href="{% url 'competition_detail' request.resolver_match.kwargs.competition_id %}"><span class="brand-mark">C</span><span>court<span class="brand-light">club</span></span></a><span>Live spectator view</span><a class="text-link" href="{% url 'login' %}">Sign in <span>→</span></a></header>
+    <main class="spectator-content">
+  {% endif %}
+  {% if user.is_authenticated or request.resolver_match.url_name == "competition_detail" %}
+      {% if messages %}<div class="messages">{% for message in messages %}<div class="message {{ message.tags }}">{{ message }}<button onclick="this.parentElement.remove()" aria-label="Dismiss">×</button></div>{% endfor %}</div>{% endif %}
+      {% block content %}{% endblock %}
+      <footer class="footer">Made for the love of the game <span>♥</span><a href="https://www.baylor.edu/" target="_blank" rel="noopener">Baylor · Waco, TX</a></footer>
+    </main>
+  </div>
+  {% else %}
+    {% block auth_content %}{% endblock %}
+  {% endif %}
+</body>
+</html>
