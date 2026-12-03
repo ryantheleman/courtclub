@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ page_title }} · {{ competition.name }}{% endblock %}
+{% block breadcrumb %}<a href="{% url 'competition_detail' competition.id %}">{{ competition.name }}</a> / {{ page_title }}{% endblock %}
+{% block content %}
+<section class="page-heading">
+  <a class="back-link" href="{% url 'competition_detail' competition.id %}">← Back to schedule</a>
+  <div class="eyebrow">ORGANIZER TOOLS</div>
+  <h1>{{ page_title }}</h1>
+  <p class="subheading">{{ competition.name }} · Choose the teams, court, and match time.</p>
+</section>
+<form method="post" class="competition-form match-editor-page">{% csrf_token %}
+  {% if form.non_field_errors %}<div class="form-error">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="form-section">
+    <div class="form-section-heading"><span class="step-number">01</span><div><h2>Teams &amp; round</h2><p>{% if competition.division == "scramble" %}Choose four players for two rotating sides.{% else %}Choose the teams playing this match.{% endif %}</p></div></div>
+    <div class="field-grid">
+      {% for field in form %}
+        {% if field.is_hidden %}{{ field }}{% elif field.name == "team_a" or field.name == "team_b" or field.name == "team_a_partner" or field.name == "team_b_partner" or field.name == "round_number" or field.name == "week_number" %}
+          <div class="field-wrap"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  <div class="form-section">
+    <div class="form-section-heading"><span class="step-number">02</span><div><h2>Court &amp; time</h2><p>Only available courts and competition hours can be selected.</p></div></div>
+    <div class="field-grid">
+      {% for field in form %}{% if field.name == "scheduled_at" or field.name == "court_number" %}
+        <div class="field-wrap"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+      {% endif %}{% endfor %}
+    </div>
+  </div>
+  <div class="form-section">
+    {% for field in form %}{% if field.name == "notes" %}
+      <div class="field-wrap"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}<small class="help-text">Optional instructions for players, such as warm-up details or a court note.</small>{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% endif %}{% endfor %}
+  </div>
+  <div class="form-actions"><a class="button button-quiet" href="{% url 'competition_detail' competition.id %}">Cancel</a><button type="submit" class="button button-primary">{{ submit_label }} <span>→</span></button></div>
+</form>
+{% endblock %}

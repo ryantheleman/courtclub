@@ -7,15 +7,15 @@
   {% if form.non_field_errors %}<div class="form-error">{{ form.non_field_errors }}</div>{% endif %}
   <div class="form-section"><div class="form-section-heading"><span class="step-number">01</span><div><h2>The basics</h2><p>What kind of good time are we setting up?</p></div></div>
     <div class="field-grid">
-    {% for field in form %}{% if field.name == "name" or field.name == "kind" or field.name == "division" or field.name == "skill_level" or field.name == "venue" %}
-      <div class="field-wrap {% if field.name == 'name' or field.name == 'venue' %}field-full{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% for field in form %}{% if field.name == "name" or field.name == "kind" or field.name == "division" or field.name == "skill_level" or field.name == "venue" or field.name == "visibility" %}
+      <div class="field-wrap {% if field.name == 'name' or field.name == 'venue' %}field-full{% endif %}"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.name == "visibility" %}<small class="help-text">Public leagues appear in local discovery. Private leagues require the organizer’s invite code.</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
     {% endif %}{% endfor %}
     </div>
   </div>
   <div class="form-section"><div class="form-section-heading"><span class="step-number">02</span><div><h2>When & where</h2><p>Pick your dates and tell us how many courts you have.</p></div></div>
     <div class="field-grid">
-    {% for field in form %}{% if field.name == "start_date" or field.name == "start_time" or field.name == "courts" or field.name == "hours_per_day" or field.name == "available_days" or field.name == "match_length_minutes" %}
-      <div class="field-wrap"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
+    {% for field in form %}{% if field.name == "city" or field.name == "region" or field.name == "start_date" or field.name == "start_time" or field.name == "courts" or field.name == "hours_per_day" or field.name == "available_days" or field.name == "match_length_minutes" %}
+      <div class="field-wrap"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.name == "city" %}<small class="help-text">Required when this competition is public so nearby players can find it.</small>{% endif %}{% for error in field.errors %}<small class="field-error">{{ error }}</small>{% endfor %}</div>
     {% endif %}{% endfor %}
     </div>
   </div>
@@ -26,7 +26,7 @@
     {% endif %}{% endfor %}
     </div>
   </div>
-  <div class="signup-toggle"><div><strong>Open registration</strong><p>Let players join with your private invite link.</p></div>{{ form.signup_open }}<label class="sr-only" for="{{ form.signup_open.id_for_label }}">Open registration</label></div>
+  <div class="signup-toggle"><div><strong>Open registration</strong><p>Allow eligible players to sign up. Private leagues still require an invite code.</p></div>{{ form.signup_open }}<label class="sr-only" for="{{ form.signup_open.id_for_label }}">Open registration</label></div>
   <div class="form-actions"><a class="button button-quiet" href="{% if competition %}{% url 'competition_detail' competition.id %}{% else %}{% url 'dashboard' %}{% endif %}">Cancel</a><button type="submit" class="button button-primary">{{ submit_label }} <span>→</span></button></div>
 </form>
 {% endblock %}

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}My leagues{% endblock %}
+{% block breadcrumb %}My leagues{% endblock %}
+{% block content %}
+<section class="welcome-row">
+  <div><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR PICKLEBALL HQ</div><h1>Your leagues <span class="count-pill">{{ competition_count }}</span></h1><p class="subheading">Pick up where you left off, or find another game to join.</p></div>
+  <a class="button button-primary" href="{% url 'competition_create' %}"><span class="button-plus">＋</span> Create a league</a>
+</section>
+
+<section class="discovery-section">
+  <div class="section-heading"><div><div class="eyebrow">YOUR TEAMS</div><h2>Leagues you’ve joined</h2></div></div>
+  {% if joined %}
+  <div class="competition-grid">
+    {% for competition in joined %}
+    <a class="competition-card" href="{% url 'competition_detail' competition.id %}">
+      <div class="card-top"><span class="sport-badge">{{ competition.get_kind_display }}</span><span class="visibility-badge {% if competition.visibility == 'private' %}private-badge{% endif %}">{{ competition.get_visibility_display }}</span></div>
+      <h3>{{ competition.name }}</h3><div class="card-meta">{{ competition.get_division_display }} <span>·</span> {{ competition.get_skill_level_display }}</div>
+      <div class="card-divider"></div><div class="card-bottom"><span>⌖ &nbsp;{{ competition.city|default:competition.venue|default:"Location not listed" }}{% if competition.city and competition.region %}, {{ competition.region }}{% endif %}</span><span>{{ competition.start_date|date:"M j" }} &nbsp;↗</span></div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="discovery-empty"><h3>You haven’t joined a league yet.</h3><p>Discover public leagues near you or enter an invite code from your organizer.</p><a class="button button-outline" href="{% url 'discover' %}">Explore local leagues →</a></div>
+  {% endif %}
+</section>
+
+<section class="discovery-section">
+  <div class="section-heading"><div><div class="eyebrow">YOUR ORGANIZATIONS</div><h2>Leagues you manage</h2></div></div>
+  {% if managed %}
+  <div class="competition-grid">
+    {% for competition in managed %}
+    <a class="competition-card" href="{% url 'competition_detail' competition.id %}">
+      <div class="card-top"><span class="sport-badge">{{ competition.get_kind_display }}</span><span class="visibility-badge {% if competition.visibility == 'private' %}private-badge{% endif %}">{{ competition.get_visibility_display }}</span></div>
+      <h3>{{ competition.name }}</h3><div class="card-meta">{{ competition.get_division_display }} <span>·</span> {{ competition.get_skill_level_display }}</div>
+      <div class="card-divider"></div><div class="card-bottom"><span>⌖ &nbsp;{{ competition.city|default:competition.venue|default:"Location not listed" }}{% if competition.city and competition.region %}, {{ competition.region }}{% endif %}</span><span>{{ competition.start_date|date:"M j" }} &nbsp;↗</span></div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="discovery-empty"><h3>Ready to bring players together?</h3><p>Create a league, choose who can find it, and set up your courts.</p><a class="button button-primary" href="{% url 'competition_create' %}">Create a league →</a></div>
+  {% endif %}
+</section>
+
+<div class="dashboard-bottom">
+  <div class="tip-card"><div class="tip-icon">✦</div><div><strong>Private leagues stay private</strong><p>Only people with your organizer’s invite code can view or join a private league.</p></div></div>
+  <div class="join-card"><form method="post" action="{% url 'join_by_code' %}" class="join-code-form">{% csrf_token %}<label for="dashboard-join-code"><strong>Got an invite code?</strong><p>Enter it to open a private league or follow a match.</p></label><div class="join-code-entry"><input id="dashboard-join-code" name="join_code" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6-character code" required><button type="submit" aria-label="Open league">→</button></div></form></div>
+</div>
+{% endblock %}

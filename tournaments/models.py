@@ -17,6 +17,10 @@ class Competition(models.Model):
         LEAGUE = "league", "Season league"
         TOURNAMENT = "tournament", "One-day tournament"
 
+    class Visibility(models.TextChoices):
+        PRIVATE = "private", "Private — invite code only"
+        PUBLIC = "public", "Public — discoverable by location"
+
     class Division(models.TextChoices):
         WOMENS = "womens", "Women’s doubles"
         MENS = "mens", "Men’s doubles"
@@ -36,6 +40,13 @@ class Competition(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="managed_competitions")
     name = models.CharField(max_length=100)
     venue = models.CharField(max_length=120, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    region = models.CharField(max_length=80, blank=True, verbose_name="State / region")
+    visibility = models.CharField(
+        max_length=8,
+        choices=Visibility.choices,
+        default=Visibility.PRIVATE,
+    )
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.LEAGUE)
     division = models.CharField(max_length=12, choices=Division.choices, default=Division.MIXED)
     skill_level = models.CharField(max_length=12, choices=Skill.choices, default=Skill.BEGINNER)
@@ -69,6 +80,21 @@ class Competition(models.Model):
     @property
     def is_full(self):
         return self.registrations.count() >= self.player_limit
+
+
+class PlayerProfile(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="player_profile")
+    phone = models.CharField(max_length=32, blank=True)
+    city = models.CharField(max_length=80, blank=True)
+    region = models.CharField(max_length=80, blank=True, verbose_name="State / region")
+    skill_level = models.CharField(max_length=12, choices=Competition.Skill.choices, blank=True)
+    preferred_division = models.CharField(max_length=12, choices=Competition.Division.choices, blank=True)
+    # Store small, resized avatars in PostgreSQL so Render's ephemeral filesystem cannot discard them.
+    profile_photo_data = models.BinaryField(null=True, blank=True, editable=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username}'s player profile"
 
 
 class Registration(models.Model):
@@ -110,6 +136,7 @@ class Match(models.Model):
     score_a = models.PositiveSmallIntegerField(null=True, blank=True)
     score_b = models.PositiveSmallIntegerField(null=True, blank=True)
     completed = models.BooleanField(default=False)
+    notes = models.CharField(max_length=280, blank=True)
 
     class Meta:
         ordering = ["scheduled_at", "court_number"]

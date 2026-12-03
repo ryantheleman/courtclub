@@ -2,7 +2,7 @@
 {% block title %}Welcome back{% endblock %}
 {% block auth_content %}
 <div class="auth-layout">
-  <section class="auth-panel"><a class="brand" href="{% url 'login' %}"><span class="brand-mark">C</span><span>court<span class="brand-light">club</span></span></a>
+  <section class="auth-panel"><a class="brand" href="{% url 'dashboard' %}"><span class="brand-mark">C</span><span>court<span class="brand-light">club</span></span></a>
     <div class="auth-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> YOUR COURT, YOUR COMMUNITY</div><h1>Good to have<br>you <span>back.</span></h1><p>Pick up where you left off. Your next great match is just around the corner.</p></div>
     <div class="auth-bottom">Built for better days on the court <span>♥</span></div>
   </section>
@@ -15,8 +15,8 @@
       {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
       <button class="button button-primary button-wide" type="submit">Sign in <span>→</span></button>
     </form>
-    <div class="auth-switch">New to Court Club? <a href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a></div>
-    <form method="post" action="{% url 'join_by_code' %}" class="spectator-code-form">{% csrf_token %}<label for="login-join-code">Just watching? Enter your spectator code.</label><div class="join-code-entry"><input id="login-join-code" name="join_code" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6-character code" required><button type="submit">View matches →</button></div></form>
+    <div class="auth-switch">New to Court Club? <a href="{% url 'signup' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Create an account</a> · <a href="{% url 'discover' %}">Browse public leagues</a></div>
+    <form method="post" action="{% url 'join_by_code' %}" class="spectator-code-form">{% csrf_token %}<label for="login-join-code">Have a league invite code? Enter it to open the league.</label><div class="join-code-entry"><input id="login-join-code" name="join_code" maxlength="6" minlength="6" pattern="[A-Za-z0-9]{6}" placeholder="6-character code" required><button type="submit">Open league →</button></div></form>
   </div></section>
 </div>
 {% endblock %}

@@ -1,23 +1,26 @@
-from datetime import datetime, timedelta
+from urllib.parse import quote_plus
 
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.http import Http404
+from django.db import transaction
+from django.db.models import Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.http import url_has_allowed_host_and_scheme
 
 from .forms import (
     CompetitionForm,
-    MatchScheduleForm,
+    MatchForm,
     OrganizerRegistrationForm,
+    PlayerProfileForm,
     RegistrationForm,
     ScoreForm,
     SignUpForm,
 )
-from .models import Competition, Match, Registration
+from .models import Competition, Match, PlayerProfile, Registration
 from .scheduling import create_schedule
 
 
@@ -27,7 +30,9 @@ def signup(request):
     next_url = request.POST.get("next") or request.GET.get("next")
     form = SignUpForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        user = form.save()
+        with transaction.atomic():
+            user = form.save()
+            PlayerProfile.objects.create(user=user)
         login(request, user)
         messages.success(request, "Your account is ready. Let’s get you on the court.")
         if next_url and url_has_allowed_host_and_scheme(
@@ -41,14 +46,126 @@ def signup(request):
 
 
 @login_required
+def profile_settings(request):
+    profile, _ = PlayerProfile.objects.get_or_create(user=request.user)
+    form = PlayerProfileForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=profile,
+        user=request.user,
+    )
+    if request.method == "POST" and form.is_valid():
+        with transaction.atomic():
+            form.save()
+        messages.success(request, "Your account details have been updated.")
+        return redirect("profile_settings")
+    return render(
+        request,
+        "tournaments/profile_settings.html",
+        {"form": form, "profile": profile},
+    )
+
+
+@login_required
+def profile_photo(request):
+    profile = get_object_or_404(PlayerProfile, user=request.user)
+    if not profile.profile_photo_data:
+        raise Http404
+    response = HttpResponse(bytes(profile.profile_photo_data), content_type="image/jpeg")
+    response["Cache-Control"] = "private, no-store"
+    return response
+
+
 def dashboard(request):
+    next_match = None
+    if request.user.is_authenticated:
+        next_match = (
+            Match.objects.filter(scheduled_at__gte=timezone.now(), completed=False)
+            .filter(
+                Q(competition__owner=request.user)
+                | Q(team_a__user=request.user)
+                | Q(team_b__user=request.user)
+                | Q(team_a_partner__user=request.user)
+                | Q(team_b_partner__user=request.user)
+            )
+            .select_related("competition", "team_a", "team_b")
+            .order_by("scheduled_at")
+            .first()
+        )
+    return render(request, "tournaments/home.html", {"next_match": next_match})
+
+
+def discover(request):
+    location_query = request.GET.get("location", "").strip()[:100]
+    kind_filter = request.GET.get("kind", "all")
+    now = timezone.now()
+    competitions = Competition.objects.filter(visibility=Competition.Visibility.PUBLIC).filter(
+        Q(start_date__gte=timezone.localdate()) | Q(matches__scheduled_at__gte=now)
+    ).distinct()
+    if kind_filter in (Competition.Kind.LEAGUE, Competition.Kind.TOURNAMENT):
+        competitions = competitions.filter(kind=kind_filter)
+    else:
+        kind_filter = "all"
+    upcoming_matches = Match.objects.filter(
+        competition__visibility=Competition.Visibility.PUBLIC,
+        scheduled_at__gte=now,
+    ).select_related("competition", "team_a", "team_b").order_by("scheduled_at")
+    if location_query:
+        competitions = _filter_by_location(competitions, location_query)
+        upcoming_matches = _filter_by_location(upcoming_matches, location_query, "competition__")
+    competitions = list(competitions.prefetch_related("registrations")[:12])
+    upcoming_matches = list(upcoming_matches[:5])
+    return render(
+        request,
+        "tournaments/discover.html",
+        {
+            "competitions": competitions,
+            "competition_count": len(competitions),
+            "upcoming_matches": upcoming_matches,
+            "location_query": location_query,
+            "kind_filter": kind_filter,
+            "web_searches": [
+                {
+                    "label": "Pickleball leagues & tournaments",
+                    "url": f"https://www.google.com/search?q=pickleball+leagues+tournaments+{quote_plus(location_query or 'near me')}",
+                },
+                {
+                    "label": "Open play & nearby courts",
+                    "url": f"https://www.google.com/maps/search/pickleball+courts+{quote_plus(location_query or 'near me')}",
+                },
+            ],
+        },
+    )
+
+
+def _filter_by_location(queryset, location_query, prefix=""):
+    for term in (part.strip() for part in location_query.split(",")):
+        if term:
+            queryset = queryset.filter(
+                Q(**{f"{prefix}city__icontains": term})
+                | Q(**{f"{prefix}region__icontains": term})
+                | Q(**{f"{prefix}venue__icontains": term})
+            )
+    return queryset
+
+
+@login_required
+def my_leagues(request):
     managed = Competition.objects.filter(owner=request.user).prefetch_related("registrations", "matches")
     joined = Competition.objects.filter(registrations__user=request.user).exclude(owner=request.user).distinct()
     return render(
         request,
-        "tournaments/dashboard.html",
+        "tournaments/my_leagues.html",
         {"managed": managed, "joined": joined, "competition_count": managed.count() + joined.count()},
     )
+
+
+def _grant_competition_access(request, competition):
+    competition_id = str(competition.id)
+    accessible_competitions = request.session.get("accessible_competitions", [])
+    if competition_id not in accessible_competitions:
+        request.session["accessible_competitions"] = [*accessible_competitions, competition_id]
+    request.session["spectator_competition"] = competition_id
 
 
 @login_required
@@ -70,15 +187,16 @@ def competition_create(request):
 def _competition_access(request, competition):
     is_owner = request.user.is_authenticated and competition.owner_id == request.user.id
     is_player = request.user.is_authenticated and competition.registrations.filter(user=request.user).exists()
-    has_spectator_pass = request.session.get("spectator_competition") == str(competition.id)
-    if not (is_owner or is_player or has_spectator_pass):
+    has_invite_access = str(competition.id) in request.session.get("accessible_competitions", [])
+    has_legacy_spectator_pass = request.session.get("spectator_competition") == str(competition.id)
+    if not (is_owner or is_player or competition.visibility == Competition.Visibility.PUBLIC or has_invite_access or has_legacy_spectator_pass):
         raise Http404
     return is_owner, is_player
 
 
 def join_competition(request, join_code):
     competition = get_object_or_404(Competition, join_code=join_code.upper())
-    request.session["spectator_competition"] = str(competition.id)
+    _grant_competition_access(request, competition)
     return redirect("competition_detail", competition_id=competition.id)
 
 
@@ -87,10 +205,10 @@ def join_by_code(request):
         join_code = request.POST.get("join_code", "").strip().upper()
         competition = Competition.objects.filter(join_code=join_code).first()
         if competition:
-            request.session["spectator_competition"] = str(competition.id)
+            _grant_competition_access(request, competition)
             return redirect("competition_detail", competition_id=competition.id)
         messages.error(request, "That join code wasn’t recognized. Check it with your organizer.")
-    return redirect("dashboard" if request.user.is_authenticated else "login")
+    return redirect("dashboard")
 
 
 def competition_detail(request, competition_id):
@@ -197,6 +315,8 @@ def competition_detail(request, competition_id):
             "points_table": points_table,
             "my_registration": my_registration,
             "registration_form": RegistrationForm(competition=competition),
+            "organizer_registration_form": OrganizerRegistrationForm(competition=competition),
+            "match_form": MatchForm(competition=competition),
             "registration_forms": registration_forms,
             "selected_standings": selected_standings,
             "primary_table": primary_table,
@@ -226,6 +346,7 @@ def competition_edit(request, competition_id):
 @login_required
 def registration_create(request, competition_id):
     competition = get_object_or_404(Competition, id=competition_id)
+    _competition_access(request, competition)
     if request.method != "POST":
         return redirect("competition_detail", competition_id=competition.id)
     form = RegistrationForm(request.POST, competition=competition)
@@ -245,6 +366,55 @@ def registration_create(request, competition_id):
             registration.team_name = registration.player_one
         registration.save()
         messages.success(request, "You’re in! Your team has been added.")
+    else:
+        for error in form.errors.values():
+            messages.error(request, " ".join(error))
+    return redirect("competition_detail", competition_id=competition.id)
+
+
+@login_required
+def registration_add(request, competition_id):
+    competition = get_object_or_404(Competition, id=competition_id, owner=request.user)
+    if request.method != "POST":
+        return redirect("competition_detail", competition_id=competition.id)
+    form = OrganizerRegistrationForm(request.POST, competition=competition)
+    if competition.is_full:
+        messages.error(request, "The competition has reached its team limit. Increase the limit in Settings first.")
+    elif form.is_valid():
+        registration = form.save(commit=False)
+        registration.competition = competition
+        if competition.division == Competition.Division.SCRAMBLE:
+            registration.team_name = registration.player_one
+        registration.save()
+        if competition.matches.exists():
+            try:
+                match_count = create_schedule(competition)
+                if match_count:
+                    messages.success(
+                        request,
+                        f"Team added and {match_count} new match{'es' if match_count != 1 else ''} scheduled. "
+                        "Existing matches and scores were kept.",
+                    )
+                elif competition.division == Competition.Division.SCRAMBLE:
+                    players_waiting = competition.registrations.count() % 4
+                    if players_waiting:
+                        messages.success(
+                            request,
+                            f"Team added. Scramble matches use groups of four; "
+                            f"{4 - players_waiting} more player{'s' if 4 - players_waiting != 1 else ''} "
+                            "needed before the next group can be scheduled.",
+                        )
+                    else:
+                        messages.success(request, "Team added. The existing schedule already covers every matchup.")
+                else:
+                    messages.success(request, "Team added. The existing schedule already covers every matchup.")
+            except ValidationError as error:
+                messages.warning(
+                    request,
+                    f"Team added, but new matches need more schedule capacity: {error.messages[0]}",
+                )
+        else:
+            messages.success(request, "Team added to the competition.")
     else:
         for error in form.errors.values():
             messages.error(request, " ".join(error))
@@ -272,12 +442,49 @@ def registration_update(request, competition_id, registration_id):
 def schedule_generate(request, competition_id):
     competition = get_object_or_404(Competition, id=competition_id, owner=request.user)
     if request.method == "POST":
+        has_existing_matches = competition.matches.exists()
         try:
             match_count = create_schedule(competition)
-            messages.success(request, f"Schedule created with {match_count} matches.")
+            if match_count and has_existing_matches:
+                messages.success(
+                    request,
+                    f"Schedule updated with {match_count} new matches. Existing matches and scores were kept.",
+                )
+            elif match_count:
+                messages.success(request, f"Schedule created with {match_count} matches.")
+            else:
+                messages.info(request, "The schedule is already up to date.")
         except ValidationError as error:
             messages.error(request, error.messages[0])
     return redirect("competition_detail", competition_id=competition.id)
+
+
+@login_required
+def match_create(request, competition_id):
+    competition = get_object_or_404(Competition, id=competition_id, owner=request.user)
+    if request.method == "POST":
+        form = MatchForm(request.POST, competition=competition)
+        if form.is_valid():
+            match = form.save(commit=False)
+            match.competition = competition
+            match.save()
+            messages.success(request, "Manual match added to the schedule.")
+            return redirect("competition_detail", competition_id=competition.id)
+        for error in form.non_field_errors():
+            messages.error(request, error)
+        for field in form:
+            for error in field.errors:
+                messages.error(request, f"{field.label}: {error}")
+    return render(
+        request,
+        "tournaments/match_form.html",
+        {
+            "competition": competition,
+            "form": form if request.method == "POST" else MatchForm(competition=competition),
+            "page_title": "Add a match",
+            "submit_label": "Add match",
+        },
+    )
 
 
 def _get_match(request, competition_id, match_id):
@@ -322,47 +529,31 @@ def match_score(request, competition_id, match_id):
 
 
 @login_required
-def match_schedule(request, competition_id, match_id):
+def match_edit(request, competition_id, match_id):
     competition, match, is_owner = _get_match(request, competition_id, match_id)
     if not is_owner:
         raise Http404
+    form = MatchForm(request.POST or None, instance=match, competition=competition)
+    if request.method == "POST" and form.is_valid():
+        updated_match = form.save(commit=False)
+        updated_match.competition = competition
+        updated_match.save()
+        messages.success(request, "Match details updated.")
+        return redirect("competition_detail", competition_id=competition.id)
     if request.method == "POST":
-        form = MatchScheduleForm(request.POST, max_courts=competition.courts)
-        if form.is_valid():
-            new_time = form.cleaned_data["scheduled_at"]
-            if timezone.is_naive(new_time):
-                new_time = timezone.make_aware(new_time, timezone.get_current_timezone())
-            local_time = timezone.localtime(new_time)
-            day_offset = (local_time.date() - competition.start_date).days
-            if competition.kind == Competition.Kind.LEAGUE:
-                week_offset, day_in_week = divmod(day_offset, 7)
-                date_is_available = (
-                    0 <= week_offset < competition.weeks and day_in_week < competition.available_days
-                )
-            else:
-                date_is_available = 0 <= day_offset < competition.available_days
-            opening = timezone.make_aware(
-                datetime.combine(local_time.date(), competition.start_time),
-                timezone.get_current_timezone(),
-            )
-            closing = opening + timedelta(hours=competition.hours_per_day)
-            duration = timedelta(minutes=competition.match_length_minutes)
-            if not date_is_available or new_time < opening or new_time + duration > closing:
-                messages.error(request, "Choose an available competition day and a time within court hours.")
-                return redirect("competition_detail", competition_id=competition.id)
-            conflict = Match.objects.filter(
-                competition=competition,
-                scheduled_at__lt=new_time + duration,
-                scheduled_at__gt=new_time - duration,
-                court_number=form.cleaned_data["court_number"],
-            ).exclude(id=match.id).exists()
-            if conflict:
-                messages.error(request, "That court is already booked at this time.")
-            else:
-                match.scheduled_at = new_time
-                match.court_number = form.cleaned_data["court_number"]
-                match.save(update_fields=["scheduled_at", "court_number"])
-                messages.success(request, "Match time and court updated.")
-        else:
-            messages.error(request, "Enter a valid match time and court number.")
-    return redirect("competition_detail", competition_id=competition.id)
+        for error in form.non_field_errors():
+            messages.error(request, error)
+        for field in form:
+            for error in field.errors:
+                messages.error(request, f"{field.label}: {error}")
+    return render(
+        request,
+        "tournaments/match_form.html",
+        {
+            "competition": competition,
+            "match": match,
+            "form": form,
+            "page_title": "Edit match",
+            "submit_label": "Save match",
+        },
+    )

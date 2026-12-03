@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}Discover{% endblock %}
+{% block breadcrumb %}Discover{% endblock %}
+{% block content %}
+<header class="discover-heading">
+  <div class="eyebrow"><span class="eyebrow-dot"></span> FIND YOUR NEXT GAME</div>
+  <h1>Discover pickleball</h1>
+  <p>Find public leagues and tournaments near you. Private leagues stay invite-only.</p>
+</header>
+
+<form method="get" action="{% url 'discover' %}" class="discover-filter-bar">
+  <label class="sr-only" for="discover-location">City or state</label>
+  <span class="filter-location-icon" aria-hidden="true">⌖</span>
+  <input id="discover-location" type="search" name="location" value="{{ location_query }}" placeholder="City or state, e.g. Waco, Texas">
+  <label class="sr-only" for="discover-kind">Competition type</label>
+  <select id="discover-kind" name="kind">
+    <option value="all" {% if kind_filter == "all" %}selected{% endif %}>All types</option>
+    <option value="league" {% if kind_filter == "league" %}selected{% endif %}>Leagues</option>
+    <option value="tournament" {% if kind_filter == "tournament" %}selected{% endif %}>Tournaments</option>
+  </select>
+  <button class="button button-primary" type="submit">Search</button>
+</form>
+
+<section class="discover-results">
+  <div class="discover-results-heading">
+    <div><h2>Public competitions{% if location_query %} near {{ location_query }}{% endif %}</h2><p>Choose a competition to see its schedule and registration details.</p></div>
+    <span class="result-count">{{ competition_count }} found</span>
+  </div>
+  {% if competitions %}
+  <div class="discover-result-list">
+    {% for competition in competitions %}
+    <a class="discover-result" href="{% url 'competition_detail' competition.id %}">
+      <div class="discover-result-copy">
+        <div class="discover-result-tags"><span class="sport-badge">{{ competition.get_kind_display }}</span><span class="visibility-badge">PUBLIC</span></div>
+        <h3>{{ competition.name }}</h3>
+        <p>{{ competition.city }}{% if competition.region %}, {{ competition.region }}{% endif %} <span>·</span> {{ competition.start_date|date:"M j, Y" }} <span>·</span> {{ competition.get_division_display }} · {{ competition.get_skill_level_display }}</p>
+      </div>
+      <div class="discover-result-action"><span>{{ competition.registrations.count }} / {{ competition.player_limit }} spots</span><strong>{% if competition.signup_open %}View &amp; join{% else %}View details{% endif %} →</strong></div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="discover-empty"><span class="empty-icon">⌖</span><div><h3>No public competitions found{% if location_query %} near {{ location_query }}{% endif %}.</h3><p>Try a nearby city or choose another competition type.</p></div></div>
+  {% endif %}
+</section>
+
+<details class="discover-more">
+  <summary><span><strong>Upcoming public matches</strong><small>See scheduled games that anyone can follow.</small></span><b class="discover-more-count">{{ upcoming_matches|length }}</b></summary>
+  {% if upcoming_matches %}
+  <div class="upcoming-match-list">
+    {% for match in upcoming_matches %}
+    <a class="upcoming-match-card" href="{% url 'competition_detail' match.competition.id %}">
+      <div class="upcoming-match-date"><strong>{{ match.scheduled_at|date:"M j" }}</strong><span>{{ match.scheduled_at|date:"g:i A" }}</span></div>
+      <div class="upcoming-match-info"><strong>{{ match.side_a_name }} <span>vs</span> {{ match.side_b_name }}</strong><span>{{ match.competition.name }} · {{ match.competition.city }}{% if match.competition.region %}, {{ match.competition.region }}{% endif %}</span></div>
+      <span class="upcoming-match-court">COURT {{ match.court_number }} ↗</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="discover-more-empty">No upcoming public matches are scheduled{% if location_query %} near {{ location_query }}{% endif %} yet.</p>
+  {% endif %}
+</details>
+
+<details class="discover-more web-discover-more">
+  <summary><span><strong>Opportunities around the web</strong><small>Search for local events, leagues, open play, and courts.</small></span><b class="discover-more-icon">↗</b></summary>
+  <div class="external-search-links">
+    {% for search in web_searches %}
+    <a href="{{ search.url }}" target="_blank" rel="noopener noreferrer">{{ search.label }} <span>Opens external search ↗</span></a>
+    {% endfor %}
+  </div>
+  <p class="external-note">External listings are managed by their publishers, not Court Club.</p>
+</details>
+{% endblock %}

@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}Home{% endblock %}
+{% block breadcrumb %}Home{% endblock %}
+{% block content %}
+<section class="home-welcome">
+  <div class="eyebrow"><span class="eyebrow-dot"></span>{% if user.is_authenticated %}WELCOME BACK{% else %}WELCOME TO COURT CLUB{% endif %}</div>
+  <h1>{% if user.is_authenticated %}Hey, {{ user.first_name|default:user.username }}.{% else %}Your next great game starts here.{% endif %}</h1>
+  <p>{% if user.is_authenticated %}Find a nearby game, check your leagues, or get your next match on the calendar.{% else %}Find local pickleball, join a league, and keep the good games going.{% endif %}</p>
+</section>
+
+<section class="home-discover-card">
+  <div class="home-discover-icon">⌖</div>
+  <div class="home-discover-copy"><div class="eyebrow">FIND A GAME</div><h2>Explore pickleball near you</h2><p>Search public leagues and tournaments by city or state.</p></div>
+  <form method="get" action="{% url 'discover' %}" class="home-location-form">
+    <label class="sr-only" for="home-location">City or state</label>
+    <input id="home-location" type="search" name="location" placeholder="City or state">
+    <button class="button button-primary" type="submit">Explore <span>→</span></button>
+  </form>
+</section>
+
+<div class="home-shortcuts">
+  {% if user.is_authenticated %}
+  <a class="home-shortcut-card" href="{% url 'my_leagues' %}"><span class="shortcut-icon">▦</span><span><strong>My leagues</strong><small>See leagues you’ve joined or manage.</small></span><b>→</b></a>
+  <a class="home-shortcut-card" href="{% url 'competition_create' %}"><span class="shortcut-icon">＋</span><span><strong>Create a league</strong><small>Set up teams, courts, and your schedule.</small></span><b>→</b></a>
+  {% else %}
+  <a class="home-shortcut-card" href="{% url 'discover' %}"><span class="shortcut-icon">⌕</span><span><strong>Browse public games</strong><small>Find local leagues and upcoming matches.</small></span><b>→</b></a>
+  <a class="home-shortcut-card" href="{% url 'signup' %}"><span class="shortcut-icon">＋</span><span><strong>Join Court Club</strong><small>Create an account to join or organize a league.</small></span><b>→</b></a>
+  {% endif %}
+</div>
+
+<section class="tournament-spotlight">
+  <div class="tournament-spotlight-heading">
+    <div><div class="eyebrow">U.S. PICKLEBALL SPOTLIGHT</div><h2>Across the pickleball map</h2><p>Community courts in Florida and New York, plus tournament grounds in California.</p></div>
+    <a class="text-link" href="{% url 'discover' %}">Find games near you <span>→</span></a>
+  </div>
+  <div class="tournament-photo-grid">
+    <figure class="tournament-photo-card">
+      <img src="{% static 'tournaments/images/the-villages-florida-pickleball-courts.jpg' %}" alt="Aerial view of busy pickleball courts at The Villages, Florida" loading="lazy" decoding="async">
+      <figcaption><strong>The Villages · Florida</strong><small>Photo: TheVillagesFL · <a href="https://commons.wikimedia.org/wiki/File:Aerial_Pickleball_Courts.jpg" target="_blank" rel="noopener noreferrer">Source</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></small></figcaption>
+    </figure>
+    <figure class="tournament-photo-card">
+      <img src="{% static 'tournaments/images/brooklyn-bridge-park-pickleball-courts.jpg' %}" alt="Pickleball courts at Brooklyn Bridge Park in New York City" loading="lazy" decoding="async">
+      <figcaption><strong>Brooklyn Bridge Park · New York</strong><small>Photo: Tdorante10 · <a href="https://commons.wikimedia.org/wiki/File:Brooklyn_Bridge_Park_td_(2026-02-13)_001_-_Pier_2,_Pickleball_Courts.jpg" target="_blank" rel="noopener noreferrer">Source</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></small></figcaption>
+    </figure>
+    <figure class="tournament-photo-card">
+      <img src="{% static 'tournaments/images/indian-wells-2022-tournament.jpg' %}" alt="Tournament grounds at the 2022 pickleball tournament in Indian Wells, California" loading="lazy" decoding="async">
+      <figcaption><strong>Indian Wells · California</strong><small>Photo: Vision360media · <a href="https://commons.wikimedia.org/wiki/File:Choura_Events_Curved_Beam_Structure_at_Indian_Wells_Tennis_Garden_at_2022_Pickleball_Tournament.jpg" target="_blank" rel="noopener noreferrer">Source</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a></small></figcaption>
+    </figure>
+  </div>
+</section>
+
+{% if user.is_authenticated %}
+<section class="home-next-match">
+  <div><div class="eyebrow">YOUR SCHEDULE</div><h2>Your next match</h2></div>
+  {% if next_match %}
+  <a class="home-next-match-card" href="{% url 'competition_detail' next_match.competition.id %}">
+    <span class="next-match-date">{{ next_match.scheduled_at|date:"D, M j" }} · {{ next_match.scheduled_at|date:"g:i A" }}</span>
+    <strong>{{ next_match.side_a_name }} <span>vs</span> {{ next_match.side_b_name }}</strong>
+    <span>{{ next_match.competition.name }} · Court {{ next_match.court_number }}</span>
+    <b>View match →</b>
+  </a>
+  {% else %}
+  <div class="home-no-match"><p>Your upcoming matches will show here once you join or create a league.</p><a href="{% url 'discover' %}">Find a game →</a></div>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}
